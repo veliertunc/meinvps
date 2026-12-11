@@ -26,7 +26,10 @@ pub const LABEL_MANAGED: &str = "meinvps.managed";
 pub const LABEL_SERVER_ID: &str = "meinvps.server_id";
 
 pub async fn ensure_network(docker: &Docker, name: &str) -> AppResult<()> {
-    match docker.inspect_network(name, None::<InspectNetworkOptions<String>>).await {
+    match docker
+        .inspect_network(name, None::<InspectNetworkOptions<String>>)
+        .await
+    {
         Ok(_) => Ok(()),
         Err(e) if is_docker_not_found(&e) => {
             tracing::info!("creating docker network {name}");
@@ -46,7 +49,10 @@ pub async fn ensure_network(docker: &Docker, name: &str) -> AppResult<()> {
 
 pub async fn pull_image(docker: &Docker, image: &str) -> AppResult<()> {
     let mut stream = docker.create_image(
-        Some(CreateImageOptions { from_image: image.to_string(), ..Default::default() }),
+        Some(CreateImageOptions {
+            from_image: image.to_string(),
+            ..Default::default()
+        }),
         None,
         None,
     );
@@ -79,7 +85,11 @@ pub async fn create_vps(
         image: Some(image.to_string()),
         hostname: Some(hostname.to_string()),
         // Keep the "machine" alive; users interact through exec.
-        cmd: Some(vec!["tail".to_string(), "-f".to_string(), "/dev/null".to_string()]),
+        cmd: Some(vec![
+            "tail".to_string(),
+            "-f".to_string(),
+            "/dev/null".to_string(),
+        ]),
         tty: Some(true),
         labels: Some(HashMap::from([
             (LABEL_MANAGED.to_string(), "true".to_string()),
@@ -99,7 +109,10 @@ pub async fn create_vps(
 
     let created = docker
         .create_container(
-            Some(CreateContainerOptions { name: container_name, platform: None }),
+            Some(CreateContainerOptions {
+                name: container_name,
+                platform: None,
+            }),
             config,
         )
         .await?;
@@ -107,24 +120,37 @@ pub async fn create_vps(
 }
 
 pub async fn start(docker: &Docker, id: &str) -> AppResult<()> {
-    docker.start_container(id, None::<StartContainerOptions<String>>).await?;
+    docker
+        .start_container(id, None::<StartContainerOptions<String>>)
+        .await?;
     Ok(())
 }
 
 pub async fn stop(docker: &Docker, id: &str) -> AppResult<()> {
-    docker.stop_container(id, Some(StopContainerOptions { t: 5 })).await?;
+    docker
+        .stop_container(id, Some(StopContainerOptions { t: 5 }))
+        .await?;
     Ok(())
 }
 
 pub async fn restart(docker: &Docker, id: &str) -> AppResult<()> {
-    docker.restart_container(id, Some(RestartContainerOptions { t: 5 })).await?;
+    docker
+        .restart_container(id, Some(RestartContainerOptions { t: 5 }))
+        .await?;
     Ok(())
 }
 
 /// Force-remove a container; a container that is already gone is not an error.
 pub async fn remove(docker: &Docker, id: &str) -> AppResult<()> {
     match docker
-        .remove_container(id, Some(RemoveContainerOptions { force: true, v: true, ..Default::default() }))
+        .remove_container(
+            id,
+            Some(RemoveContainerOptions {
+                force: true,
+                v: true,
+                ..Default::default()
+            }),
+        )
         .await
     {
         Ok(()) => Ok(()),
@@ -134,8 +160,15 @@ pub async fn remove(docker: &Docker, id: &str) -> AppResult<()> {
 }
 
 /// Returns `(status, ip)` for a container, or `("missing", None)` if it was removed out of band.
-pub async fn inspect(docker: &Docker, id: &str, network: &str) -> AppResult<(String, Option<String>)> {
-    let info = match docker.inspect_container(id, None::<InspectContainerOptions>).await {
+pub async fn inspect(
+    docker: &Docker,
+    id: &str,
+    network: &str,
+) -> AppResult<(String, Option<String>)> {
+    let info = match docker
+        .inspect_container(id, None::<InspectContainerOptions>)
+        .await
+    {
         Ok(info) => info,
         Err(e) if is_docker_not_found(&e) => return Ok(("missing".to_string(), None)),
         Err(e) => return Err(e.into()),
@@ -159,13 +192,19 @@ pub async fn inspect(docker: &Docker, id: &str, network: &str) -> AppResult<(Str
 }
 
 pub async fn stats(docker: &Docker, id: &str) -> AppResult<VpsStats> {
-    let mut stream = docker.stats(id, Some(StatsOptions { stream: false, one_shot: false }));
+    let mut stream = docker.stats(
+        id,
+        Some(StatsOptions {
+            stream: false,
+            one_shot: false,
+        }),
+    );
     let Some(s) = stream.try_next().await? else {
         return Ok(VpsStats::default());
     };
 
-    let cpu_delta = s.cpu_stats.cpu_usage.total_usage as f64
-        - s.precpu_stats.cpu_usage.total_usage as f64;
+    let cpu_delta =
+        s.cpu_stats.cpu_usage.total_usage as f64 - s.precpu_stats.cpu_usage.total_usage as f64;
     let sys_delta = s.cpu_stats.system_cpu_usage.unwrap_or(0) as f64
         - s.precpu_stats.system_cpu_usage.unwrap_or(0) as f64;
     let online = s.cpu_stats.online_cpus.unwrap_or(1).max(1) as f64;
@@ -179,8 +218,9 @@ pub async fn stats(docker: &Docker, id: &str) -> AppResult<VpsStats> {
         .networks
         .as_ref()
         .map(|nets| {
-            nets.values()
-                .fold((0u64, 0u64), |(rx, tx), n| (rx + n.rx_bytes, tx + n.tx_bytes))
+            nets.values().fold((0u64, 0u64), |(rx, tx), n| {
+                (rx + n.rx_bytes, tx + n.tx_bytes)
+            })
         })
         .unwrap_or((0, 0));
 
@@ -206,7 +246,11 @@ pub async fn exec(
         .create_exec(
             id,
             CreateExecOptions {
-                cmd: Some(vec!["sh".to_string(), "-c".to_string(), command.to_string()]),
+                cmd: Some(vec![
+                    "sh".to_string(),
+                    "-c".to_string(),
+                    command.to_string(),
+                ]),
                 attach_stdout: Some(true),
                 attach_stderr: Some(true),
                 tty: Some(false),
@@ -216,8 +260,9 @@ pub async fn exec(
         .await?;
 
     let mut output = String::new();
-    if let StartExecResults::Attached { output: mut stream, .. } =
-        docker.start_exec(&created.id, None).await?
+    if let StartExecResults::Attached {
+        output: mut stream, ..
+    } = docker.start_exec(&created.id, None).await?
     {
         let collect = async {
             while let Some(chunk) = stream.next().await {
@@ -238,10 +283,17 @@ pub async fn exec(
         };
         match tokio::time::timeout(timeout, collect).await {
             Ok(res) => res?,
-            Err(_) => output.push_str(&format!("\n[command timed out after {}s]", timeout.as_secs())),
+            Err(_) => output.push_str(&format!(
+                "\n[command timed out after {}s]",
+                timeout.as_secs()
+            )),
         }
     }
 
-    let exit_code = docker.inspect_exec(&created.id).await.ok().and_then(|i| i.exit_code);
+    let exit_code = docker
+        .inspect_exec(&created.id)
+        .await
+        .ok()
+        .and_then(|i| i.exit_code);
     Ok((output, exit_code))
 }

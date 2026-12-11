@@ -111,17 +111,21 @@ fn default_path() -> String {
 }
 
 fn to_view(st: &AppState, row: WebsiteRow) -> Website {
-    let url = st.proxy.site_url(&row.domain, row.domain_provider == "local");
+    let url = st
+        .proxy
+        .site_url(&row.domain, row.domain_provider == "local");
     Website { row, url }
 }
 
 async fn fetch_owned(st: &AppState, user: &AuthUser, id: Uuid) -> AppResult<WebsiteRow> {
-    sqlx::query_as::<_, WebsiteRow>(&format!("{WEBSITE_SELECT} WHERE w.id = $1 AND w.user_id = $2"))
-        .bind(id)
-        .bind(user.id)
-        .fetch_optional(&st.db)
-        .await?
-        .ok_or(AppError::NotFound)
+    sqlx::query_as::<_, WebsiteRow>(&format!(
+        "{WEBSITE_SELECT} WHERE w.id = $1 AND w.user_id = $2"
+    ))
+    .bind(id)
+    .bind(user.id)
+    .fetch_optional(&st.db)
+    .await?
+    .ok_or(AppError::NotFound)
 }
 
 // ---------------------------------------------------------------- handlers
@@ -167,9 +171,17 @@ pub async fn create_website(
         "static" => 80,
         "app" => match req.port {
             Some(p) if (1..=65535).contains(&p) => p,
-            _ => return Err(AppError::BadRequest("app websites need a port (1-65535)".into())),
+            _ => {
+                return Err(AppError::BadRequest(
+                    "app websites need a port (1-65535)".into(),
+                ))
+            }
         },
-        _ => return Err(AppError::BadRequest("stack must be 'static' or 'app'".into())),
+        _ => {
+            return Err(AppError::BadRequest(
+                "stack must be 'static' or 'app'".into(),
+            ))
+        }
     };
 
     let name = normalize_domain(&req.domain)?;
@@ -199,7 +211,9 @@ pub async fn create_website(
             match res {
                 Ok(d) => d,
                 Err(sqlx::Error::Database(db)) if db.code().as_deref() == Some("23505") => {
-                    return Err(AppError::Conflict(format!("{name} is already in use on this panel")))
+                    return Err(AppError::Conflict(format!(
+                        "{name} is already in use on this panel"
+                    )))
                 }
                 Err(e) => return Err(e.into()),
             }
@@ -252,7 +266,10 @@ pub async fn delete_website(
     Path(id): Path<Uuid>,
 ) -> AppResult<StatusCode> {
     fetch_owned(&st, &user, id).await?;
-    sqlx::query("DELETE FROM websites WHERE id = $1").bind(id).execute(&st.db).await?;
+    sqlx::query("DELETE FROM websites WHERE id = $1")
+        .bind(id)
+        .execute(&st.db)
+        .await?;
     st.proxy.apply(&st.db).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -262,8 +279,12 @@ fn site_path(raw: &str) -> AppResult<String> {
     let rel = raw.trim().trim_start_matches('/');
     let ok = !rel.is_empty()
         && rel.len() <= 200
-        && rel.split('/').all(|seg| !seg.is_empty() && seg != "." && seg != "..")
-        && rel.chars().all(|c| c.is_ascii_alphanumeric() || "._-/".contains(c));
+        && rel
+            .split('/')
+            .all(|seg| !seg.is_empty() && seg != "." && seg != "..")
+        && rel
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._-/".contains(c));
     if !ok {
         return Err(AppError::BadRequest(
             "path must be relative, use letters, digits, '.', '_', '-' and '/', and not contain '..'"
@@ -276,12 +297,15 @@ fn site_path(raw: &str) -> AppResult<String> {
 /// Container of a static website whose server is running.
 async fn static_site_container(st: &AppState, row: &WebsiteRow) -> AppResult<String> {
     if row.stack != "static" {
-        return Err(AppError::BadRequest("file editing is only available for static websites".into()));
+        return Err(AppError::BadRequest(
+            "file editing is only available for static websites".into(),
+        ));
     }
-    let (cid,): (Option<String>,) = sqlx::query_as("SELECT container_id FROM servers WHERE id = $1")
-        .bind(row.server_id)
-        .fetch_one(&st.db)
-        .await?;
+    let (cid,): (Option<String>,) =
+        sqlx::query_as("SELECT container_id FROM servers WHERE id = $1")
+            .bind(row.server_id)
+            .fetch_one(&st.db)
+            .await?;
     let cid = cid.ok_or_else(|| AppError::Conflict("server is not provisioned".into()))?;
     let (status, _) = docker::inspect(&st.docker, &cid, &st.vps_network).await?;
     if status != "running" {
@@ -300,15 +324,23 @@ pub async fn read_file(
     let path = site_path(&q.path)?;
     let cid = static_site_container(&st, &row).await?;
     // base64 keeps binary-safe transport through the exec stream.
-    let (out, code) =
-        docker::exec(&st.docker, &cid, &format!("base64 '{path}' | tr -d '\\n'"), FILE_TIMEOUT).await?;
+    let (out, code) = docker::exec(
+        &st.docker,
+        &cid,
+        &format!("base64 '{path}' | tr -d '\\n'"),
+        FILE_TIMEOUT,
+    )
+    .await?;
     if code != Some(0) {
         return Err(AppError::NotFound);
     }
     let bytes = B64
         .decode(out.trim())
         .map_err(|e| AppError::Internal(format!("decode file: {e}")))?;
-    Ok(Json(FileContent { path: q.path, content: String::from_utf8_lossy(&bytes).into_owned() }))
+    Ok(Json(FileContent {
+        path: q.path,
+        content: String::from_utf8_lossy(&bytes).into_owned(),
+    }))
 }
 
 pub async fn write_file(
@@ -377,10 +409,12 @@ async fn setup(st: &AppState, id: Uuid) -> AppResult<()> {
     .fetch_optional(&st.db)
     .await?
     .ok_or(AppError::NotFound)?;
-    let mut domain: Domain = sqlx::query_as(&format!("SELECT {DOMAIN_COLUMNS} FROM domains WHERE id = $1"))
-        .bind(row.domain_id)
-        .fetch_one(&st.db)
-        .await?;
+    let mut domain: Domain = sqlx::query_as(&format!(
+        "SELECT {DOMAIN_COLUMNS} FROM domains WHERE id = $1"
+    ))
+    .bind(row.domain_id)
+    .fetch_one(&st.db)
+    .await?;
 
     // 1. Domain registration.
     if domain.status != "registered" {
@@ -394,13 +428,22 @@ async fn setup(st: &AppState, id: Uuid) -> AppResult<()> {
         .ok_or_else(|| AppError::Conflict("server is not provisioned yet".into()))?;
     let (status, _) = docker::inspect(&st.docker, &cid, &st.vps_network).await?;
     if status != "running" {
-        return Err(AppError::Conflict(format!("server must be running (it is {status})")));
+        return Err(AppError::Conflict(format!(
+            "server must be running (it is {status})"
+        )));
     }
 
     // 3-4. Web server and starter content.
     if row.stack == "static" {
         set_status(st, id, "installing_webserver").await?;
-        run_script(st, &cid, &install_nginx_script(), INSTALL_TIMEOUT, "installing nginx").await?;
+        run_script(
+            st,
+            &cid,
+            &install_nginx_script(),
+            INSTALL_TIMEOUT,
+            "installing nginx",
+        )
+        .await?;
 
         set_status(st, id, "deploying_content").await?;
         let index = B64.encode(starter_page(&domain.name));
@@ -421,7 +464,10 @@ async fn setup(st: &AppState, id: Uuid) -> AppResult<()> {
                 AppError::Internal("PUBLIC_IP is not configured, cannot create DNS records".into())
             })?;
             st.registrar.point_to(&domain.name, ip).await?;
-            format!("A records for {0} and www.{0} point to {ip}. Propagation can take a few minutes.", domain.name)
+            format!(
+                "A records for {0} and www.{0} point to {ip}. Propagation can take a few minutes.",
+                domain.name
+            )
         }
     };
     sqlx::query("UPDATE websites SET dns_note = $1 WHERE id = $2")
@@ -454,7 +500,9 @@ async fn run_script(
         let start = t.char_indices().rev().nth(600).map(|(i, _)| i).unwrap_or(0);
         t[start..].to_string()
     };
-    Err(AppError::Internal(format!("{what} failed (exit {code:?}): {tail}")))
+    Err(AppError::Internal(format!(
+        "{what} failed (exit {code:?}): {tail}"
+    )))
 }
 
 async fn external_dns_note(name: &str, public_ip: Option<&str>) -> String {
@@ -528,7 +576,10 @@ pub async fn recover_interrupted(st: &AppState) -> AppResult<()> {
     .execute(&st.db)
     .await?;
     if r.rows_affected() > 0 {
-        tracing::warn!("{} website setup job(s) were interrupted", r.rows_affected());
+        tracing::warn!(
+            "{} website setup job(s) were interrupted",
+            r.rows_affected()
+        );
     }
     Ok(())
 }
@@ -590,8 +641,19 @@ mod tests {
     #[test]
     fn site_paths() {
         assert_eq!(site_path("index.html").unwrap(), "/var/www/site/index.html");
-        assert_eq!(site_path("/css/app.css").unwrap(), "/var/www/site/css/app.css");
-        for bad in ["", "../etc/passwd", "a/../../b", "a//b", "a b", "x'y", "a/./b"] {
+        assert_eq!(
+            site_path("/css/app.css").unwrap(),
+            "/var/www/site/css/app.css"
+        );
+        for bad in [
+            "",
+            "../etc/passwd",
+            "a/../../b",
+            "a//b",
+            "a b",
+            "x'y",
+            "a/./b",
+        ] {
             assert!(site_path(bad).is_err(), "{bad:?} should be rejected");
         }
     }

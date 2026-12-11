@@ -45,7 +45,8 @@ pub fn normalize_domain(raw: &str) -> AppResult<String> {
     let label_ok = |l: &&str| {
         !l.is_empty()
             && l.len() <= 63
-            && l.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+            && l.chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
             && !l.starts_with('-')
             && !l.ends_with('-')
     };
@@ -54,17 +55,26 @@ pub fn normalize_domain(raw: &str) -> AppResult<String> {
         .map(|t| t.len() >= 2 && t.chars().all(|c| c.is_ascii_lowercase()))
         .unwrap_or(false);
     if name.len() > 253 || labels.len() < 2 || !labels.iter().all(label_ok) || !tld_ok {
-        return Err(AppError::BadRequest(format!("'{raw}' is not a valid domain name")));
+        return Err(AppError::BadRequest(format!(
+            "'{raw}' is not a valid domain name"
+        )));
     }
     Ok(name)
 }
 
 impl Registrar {
     pub fn from_env() -> Result<Self, String> {
-        match std::env::var("REGISTRAR").unwrap_or_else(|_| "local".into()).as_str() {
-            "local" => Ok(Registrar::Local { suffix: "localhost".into() }),
+        match std::env::var("REGISTRAR")
+            .unwrap_or_else(|_| "local".into())
+            .as_str()
+        {
+            "local" => Ok(Registrar::Local {
+                suffix: "localhost".into(),
+            }),
             "namecheap" => Namecheap::from_env().map(Registrar::Namecheap),
-            other => Err(format!("unknown REGISTRAR '{other}' (use local or namecheap)")),
+            other => Err(format!(
+                "unknown REGISTRAR '{other}' (use local or namecheap)"
+            )),
         }
     }
 
@@ -227,16 +237,23 @@ impl Namecheap {
                 .filter(|n| n.has_tag_name("Error"))
                 .filter_map(|n| n.text().map(str::to_owned))
                 .collect();
-            return Err(AppError::BadRequest(format!("registrar: {}", errors.join("; "))));
+            return Err(AppError::BadRequest(format!(
+                "registrar: {}",
+                errors.join("; ")
+            )));
         }
         Ok(body)
     }
 
     async fn check(&self, name: &str) -> AppResult<Availability> {
         let xml = self
-            .call("namecheap.domains.check", vec![("DomainList".into(), name.into())])
+            .call(
+                "namecheap.domains.check",
+                vec![("DomainList".into(), name.into())],
+            )
             .await?;
-        let doc = roxmltree::Document::parse(&xml).map_err(|e| AppError::Internal(e.to_string()))?;
+        let doc =
+            roxmltree::Document::parse(&xml).map_err(|e| AppError::Internal(e.to_string()))?;
         let node = doc
             .descendants()
             .find(|n| n.has_tag_name("DomainCheckResult"))
@@ -247,7 +264,9 @@ impl Namecheap {
         let mut price = None;
         let mut currency = None;
         if premium {
-            price = node.attribute("PremiumRegistrationPrice").and_then(|p| p.parse().ok());
+            price = node
+                .attribute("PremiumRegistrationPrice")
+                .and_then(|p| p.parse().ok());
             currency = Some("USD".to_string());
         } else if available {
             if let Ok((_, tld)) = split_sld_tld(name) {
@@ -279,11 +298,16 @@ impl Namecheap {
                 ],
             )
             .await?;
-        let doc = roxmltree::Document::parse(&xml).map_err(|e| AppError::Internal(e.to_string()))?;
+        let doc =
+            roxmltree::Document::parse(&xml).map_err(|e| AppError::Internal(e.to_string()))?;
         let price = doc
             .descendants()
             .filter(|n| n.has_tag_name("Product"))
-            .filter(|n| n.attribute("Name").map(|v| v.eq_ignore_ascii_case(tld)).unwrap_or(false))
+            .filter(|n| {
+                n.attribute("Name")
+                    .map(|v| v.eq_ignore_ascii_case(tld))
+                    .unwrap_or(false)
+            })
             .flat_map(|p| p.descendants().filter(|n| n.has_tag_name("Price")))
             .find(|n| n.attribute("Duration") == Some("1"))
             .and_then(|n| {
@@ -322,16 +346,21 @@ impl Namecheap {
         }
 
         let xml = self.call("namecheap.domains.create", params).await?;
-        let doc = roxmltree::Document::parse(&xml).map_err(|e| AppError::Internal(e.to_string()))?;
+        let doc =
+            roxmltree::Document::parse(&xml).map_err(|e| AppError::Internal(e.to_string()))?;
         let ok = doc
             .descendants()
             .find(|n| n.has_tag_name("DomainCreateResult"))
             .and_then(|n| n.attribute("Registered"))
             == Some("true");
         if !ok {
-            return Err(AppError::Internal(format!("registrar did not register {name}")));
+            return Err(AppError::Internal(format!(
+                "registrar did not register {name}"
+            )));
         }
-        Ok(Registered { expires_at: Utc::now().checked_add_months(Months::new(12 * years as u32)) })
+        Ok(Registered {
+            expires_at: Utc::now().checked_add_months(Months::new(12 * years as u32)),
+        })
     }
 
     async fn set_a_records(&self, name: &str, ip: &str) -> AppResult<()> {
@@ -346,7 +375,8 @@ impl Namecheap {
             params.push((format!("TTL{n}"), "1800".into()));
         }
         let xml = self.call("namecheap.domains.dns.setHosts", params).await?;
-        let doc = roxmltree::Document::parse(&xml).map_err(|e| AppError::Internal(e.to_string()))?;
+        let doc =
+            roxmltree::Document::parse(&xml).map_err(|e| AppError::Internal(e.to_string()))?;
         let ok = doc
             .descendants()
             .find(|n| n.has_tag_name("DomainDNSSetHostsResult"))
@@ -355,7 +385,9 @@ impl Namecheap {
         if ok {
             Ok(())
         } else {
-            Err(AppError::Internal(format!("registrar rejected DNS update for {name}")))
+            Err(AppError::Internal(format!(
+                "registrar rejected DNS update for {name}"
+            )))
         }
     }
 }
@@ -369,13 +401,25 @@ mod tests {
         assert_eq!(normalize_domain(" Example.COM. ").unwrap(), "example.com");
         assert!(normalize_domain("my-site.localhost").is_ok());
         assert!(normalize_domain("a.co.uk").is_ok());
-        for bad in ["localhost", "-a.com", "a-.com", "a..com", "a.c", "a.c0m", "a b.com", "a/b.com"] {
+        for bad in [
+            "localhost",
+            "-a.com",
+            "a-.com",
+            "a..com",
+            "a.c",
+            "a.c0m",
+            "a b.com",
+            "a/b.com",
+        ] {
             assert!(normalize_domain(bad).is_err(), "{bad} should be rejected");
         }
     }
 
     #[test]
     fn sld_tld() {
-        assert_eq!(split_sld_tld("example.co.uk").unwrap(), ("example", "co.uk"));
+        assert_eq!(
+            split_sld_tld("example.co.uk").unwrap(),
+            ("example", "co.uk")
+        );
     }
 }

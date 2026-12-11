@@ -111,7 +111,9 @@ pub async fn reserve_for_registration(
 ) -> AppResult<Domain> {
     let name = normalize_domain(raw_name)?;
     if !(1..=10).contains(&years) {
-        return Err(AppError::BadRequest("years must be between 1 and 10".into()));
+        return Err(AppError::BadRequest(
+            "years must be between 1 and 10".into(),
+        ));
     }
     let avail = availability(st, &name).await?;
     if !avail.available {
@@ -154,9 +156,9 @@ async fn insert_domain(
     .await;
     match res {
         Ok(d) => Ok(d),
-        Err(sqlx::Error::Database(db)) if db.code().as_deref() == Some("23505") => {
-            Err(AppError::Conflict(format!("{name} is already in use on this panel")))
-        }
+        Err(sqlx::Error::Database(db)) if db.code().as_deref() == Some("23505") => Err(
+            AppError::Conflict(format!("{name} is already in use on this panel")),
+        ),
         Err(e) => Err(e.into()),
     }
 }

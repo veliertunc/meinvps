@@ -32,7 +32,13 @@ struct RouteRow {
 
 impl Proxy {
     pub fn new(path: PathBuf, http_port: u16, https_port: u16, acme_email: Option<String>) -> Self {
-        Proxy { path, lock: Mutex::new(()), http_port, https_port, acme_email }
+        Proxy {
+            path,
+            lock: Mutex::new(()),
+            http_port,
+            https_port,
+            acme_email,
+        }
     }
 
     /// Public URL of a site. Local (`*.localhost`) sites are served over plain HTTP.

@@ -38,7 +38,9 @@ fn validate_credentials(c: &Credentials) -> AppResult<String> {
         return Err(AppError::BadRequest("invalid email address".into()));
     }
     if c.password.len() < 8 || c.password.len() > 128 {
-        return Err(AppError::BadRequest("password must be 8-128 characters".into()));
+        return Err(AppError::BadRequest(
+            "password must be 8-128 characters".into(),
+        ));
     }
     Ok(email)
 }
@@ -84,7 +86,10 @@ pub async fn login(
         .ok_or(AppError::Unauthorized)?;
 
     let token = issue_token(&st.jwt_secret, user.id, &user.email)?;
-    Ok(Json(AuthResponse { token, email: user.email }))
+    Ok(Json(AuthResponse {
+        token,
+        email: user.email,
+    }))
 }
 
 pub async fn me(user: AuthUser) -> Json<Value> {
@@ -109,7 +114,9 @@ async fn fetch_owned(st: &AppState, user: &AuthUser, id: Uuid) -> AppResult<Serv
 
 /// Sync the stored status/IP with what Docker reports.
 async fn refresh(st: &AppState, server: &mut Server) -> AppResult<()> {
-    let Some(cid) = server.container_id.clone() else { return Ok(()) };
+    let Some(cid) = server.container_id.clone() else {
+        return Ok(());
+    };
     let (status, ip) = docker::inspect(&st.docker, &cid, &st.vps_network).await?;
     if status != server.status || ip != server.ip_address {
         sqlx::query("UPDATE servers SET status = $1, ip_address = $2 WHERE id = $3")
@@ -127,7 +134,9 @@ async fn refresh(st: &AppState, server: &mut Server) -> AppResult<()> {
 fn validate_hostname(name: &str) -> AppResult<()> {
     let ok = !name.is_empty()
         && name.len() <= 32
-        && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
         && !name.starts_with('-')
         && !name.ends_with('-');
     if ok {
@@ -201,7 +210,9 @@ pub async fn create_server(
     let server = match res {
         Ok(s) => s,
         Err(sqlx::Error::Database(db)) if db.code().as_deref() == Some("23505") => {
-            return Err(AppError::Conflict("you already have a server with that name".into()));
+            return Err(AppError::Conflict(
+                "you already have a server with that name".into(),
+            ));
         }
         Err(e) => return Err(e.into()),
     };
@@ -290,7 +301,11 @@ async fn power(st: AppState, user: AuthUser, id: Uuid, action: Power) -> AppResu
     }
     if matches!(action, Power::Start | Power::Restart) {
         // The VPS has no init system: bring its web server back up.
-        tokio::spawn(crate::websites::on_server_started(st.clone(), server.id, cid.clone()));
+        tokio::spawn(crate::websites::on_server_started(
+            st.clone(),
+            server.id,
+            cid.clone(),
+        ));
     }
     refresh(&st, &mut server).await?;
     Ok(Json(server))
@@ -329,7 +344,10 @@ pub async fn delete_server(
     if let Some(cid) = &server.container_id {
         docker::remove(&st.docker, cid).await?;
     }
-    sqlx::query("DELETE FROM servers WHERE id = $1").bind(id).execute(&st.db).await?;
+    sqlx::query("DELETE FROM servers WHERE id = $1")
+        .bind(id)
+        .execute(&st.db)
+        .await?;
     // Its websites were removed by the cascade; drop their proxy routes.
     st.proxy.apply(&st.db).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -355,7 +373,9 @@ pub async fn server_exec(
     Json(req): Json<ExecRequest>,
 ) -> AppResult<Json<ExecResponse>> {
     if req.command.trim().is_empty() || req.command.len() > 4096 {
-        return Err(AppError::BadRequest("command must be 1-4096 characters".into()));
+        return Err(AppError::BadRequest(
+            "command must be 1-4096 characters".into(),
+        ));
     }
     let mut server = fetch_owned(&st, &user, id).await?;
     refresh(&st, &mut server).await?;
@@ -363,6 +383,12 @@ pub async fn server_exec(
         (Some(cid), "running") => cid.clone(),
         _ => return Err(AppError::Conflict("server must be running".into())),
     };
-    let (output, exit_code) = docker::exec(&st.docker, &cid, &req.command, std::time::Duration::from_secs(30)).await?;
+    let (output, exit_code) = docker::exec(
+        &st.docker,
+        &cid,
+        &req.command,
+        std::time::Duration::from_secs(30),
+    )
+    .await?;
     Ok(Json(ExecResponse { output, exit_code }))
 }

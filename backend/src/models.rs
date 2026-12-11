@@ -36,10 +36,30 @@ pub struct Plan {
 }
 
 pub const PLANS: &[Plan] = &[
-    Plan { id: "nano", name: "Nano", cpus: 0.25, memory_mb: 256 },
-    Plan { id: "small", name: "Small", cpus: 0.5, memory_mb: 512 },
-    Plan { id: "medium", name: "Medium", cpus: 1.0, memory_mb: 1024 },
-    Plan { id: "large", name: "Large", cpus: 2.0, memory_mb: 2048 },
+    Plan {
+        id: "nano",
+        name: "Nano",
+        cpus: 0.25,
+        memory_mb: 256,
+    },
+    Plan {
+        id: "small",
+        name: "Small",
+        cpus: 0.5,
+        memory_mb: 512,
+    },
+    Plan {
+        id: "medium",
+        name: "Medium",
+        cpus: 1.0,
+        memory_mb: 1024,
+    },
+    Plan {
+        id: "large",
+        name: "Large",
+        cpus: 2.0,
+        memory_mb: 2048,
+    },
 ];
 
 #[derive(Debug, Serialize)]
@@ -49,10 +69,22 @@ pub struct OsImage {
 }
 
 pub const IMAGES: &[OsImage] = &[
-    OsImage { id: "ubuntu:24.04", name: "Ubuntu 24.04 LTS" },
-    OsImage { id: "debian:12", name: "Debian 12 (Bookworm)" },
-    OsImage { id: "alpine:3.20", name: "Alpine Linux 3.20" },
-    OsImage { id: "rockylinux:9", name: "Rocky Linux 9" },
+    OsImage {
+        id: "ubuntu:24.04",
+        name: "Ubuntu 24.04 LTS",
+    },
+    OsImage {
+        id: "debian:12",
+        name: "Debian 12 (Bookworm)",
+    },
+    OsImage {
+        id: "alpine:3.20",
+        name: "Alpine Linux 3.20",
+    },
+    OsImage {
+        id: "rockylinux:9",
+        name: "Rocky Linux 9",
+    },
 ];
 
 #[derive(Debug, Deserialize)]
