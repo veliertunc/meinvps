@@ -58,6 +58,11 @@ pub async fn pull_image(docker: &Docker, image: &str) -> AppResult<()> {
     Ok(())
 }
 
+/// Deterministic container name; also its DNS name on the VPS network.
+pub fn container_name(server_id: Uuid) -> String {
+    format!("meinvps-{}", &server_id.simple().to_string()[..12])
+}
+
 pub async fn create_vps(
     docker: &Docker,
     network: &str,
@@ -67,7 +72,7 @@ pub async fn create_vps(
     cpus: f64,
     memory_mb: i32,
 ) -> AppResult<String> {
-    let container_name = format!("meinvps-{}", &server_id.simple().to_string()[..12]);
+    let container_name = container_name(server_id);
     let memory_bytes = i64::from(memory_mb) * 1024 * 1024;
 
     let config = Config {
@@ -190,7 +195,13 @@ pub async fn stats(docker: &Docker, id: &str) -> AppResult<VpsStats> {
 }
 
 /// Run `sh -c <command>` inside the container and collect combined output.
-pub async fn exec(docker: &Docker, id: &str, command: &str) -> AppResult<(String, Option<i64>)> {
+/// The output is cut off when `timeout` elapses.
+pub async fn exec(
+    docker: &Docker,
+    id: &str,
+    command: &str,
+    timeout: Duration,
+) -> AppResult<(String, Option<i64>)> {
     let created = docker
         .create_exec(
             id,
@@ -225,9 +236,9 @@ pub async fn exec(docker: &Docker, id: &str, command: &str) -> AppResult<(String
             }
             Ok::<_, bollard::errors::Error>(())
         };
-        match tokio::time::timeout(Duration::from_secs(30), collect).await {
+        match tokio::time::timeout(timeout, collect).await {
             Ok(res) => res?,
-            Err(_) => output.push_str("\n[command timed out after 30s]"),
+            Err(_) => output.push_str(&format!("\n[command timed out after {}s]", timeout.as_secs())),
         }
     }
 

@@ -98,3 +98,47 @@ th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: upp
 dl.kv { display: grid; grid-template-columns: 140px 1fr; gap: 6px 12px; margin: 0; }
 dl.kv dt { color: var(--muted); }
 dl.kv dd { margin: 0; font-family: ui-monospace, Consolas, monospace; word-break: break-all; }
+
+.nav { display: flex; gap: 4px; }
+.nav a { color: var(--muted); padding: 6px 12px; border-radius: 6px; }
+.nav a:hover { color: var(--text); background: #21262d; text-decoration: none; }
+.nav a.active { color: var(--text); background: #21262d; }
+
+.badge.live::before, .badge.registered::before { background: var(--green); }
+.badge.failed::before { background: var(--red); }
+.badge.pending::before, .badge.registering_domain::before, .badge.installing_webserver::before,
+.badge.deploying_content::before, .badge.configuring_dns::before,
+.badge.configuring_proxy::before { background: var(--yellow); }
+
+.ok { color: var(--green); }
+.notice {
+  border: 1px solid var(--border); border-left: 3px solid var(--yellow);
+  background: var(--bg); border-radius: 6px; padding: 10px 12px; margin: 12px 0;
+}
+.notice.info { border-left-color: var(--accent); }
+
+.segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.segmented button { border: 0; border-radius: 0; background: transparent; }
+.segmented button + button { border-left: 1px solid var(--border); }
+.segmented button.on { background: #21262d; color: var(--text); }
+
+.checkbox { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--text); }
+.checkbox input { width: auto; margin-top: 3px; }
+
+.steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.steps li { display: flex; align-items: center; gap: 10px; }
+.steps .dot {
+  width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--border);
+  display: grid; place-items: center; font-size: 11px; flex: none;
+}
+.steps li.done .dot { background: var(--green); border-color: var(--green); color: #0d1117; }
+.steps li.current .dot { border-color: var(--yellow); animation: pulse 1.2s infinite; }
+.steps li.failed .dot { background: var(--red); border-color: var(--red); color: #fff; }
+.steps li.skipped { color: var(--muted); text-decoration: line-through; }
+@keyframes pulse { 50% { opacity: 0.4; } }
+
+textarea.editor {
+  width: 100%; min-height: 320px; padding: 12px; border-radius: 6px; resize: vertical;
+  border: 1px solid var(--border); background: #010409; color: var(--text);
+  font: 13px/1.45 ui-monospace, "Cascadia Code", Consolas, monospace;
+}

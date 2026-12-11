@@ -93,3 +93,66 @@ export function formatBytes(bytes: number): string {
   const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
   return `${(bytes / 1024 ** i).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
 }
+
+export type RegistrarInfo = {
+  provider: "local" | "namecheap";
+  sandbox: boolean;
+  charges: boolean;
+  local_suffix: string | null;
+  public_ip: string | null;
+};
+
+export type Availability = {
+  name: string;
+  available: boolean;
+  premium: boolean;
+  price: number | null;
+  currency: string | null;
+  reason: string | null;
+};
+
+export type Domain = {
+  id: string;
+  name: string;
+  provider: "local" | "namecheap" | "external";
+  status: "pending" | "registered" | "failed";
+  years: number;
+  registered_at: string | null;
+  expires_at: string | null;
+  error: string | null;
+  created_at: string;
+};
+
+export type Website = {
+  id: string;
+  server_id: string;
+  server_name: string;
+  domain_id: string;
+  domain: string;
+  domain_provider: string;
+  domain_status: string;
+  stack: "static" | "app";
+  port: number;
+  status: string;
+  error: string | null;
+  failed_step: string | null;
+  dns_note: string | null;
+  url: string;
+  created_at: string;
+};
+
+/** Ordered setup steps, as reported in Website.status. */
+export const SETUP_STEPS: { id: string; label: string }[] = [
+  { id: "registering_domain", label: "Register domain" },
+  { id: "installing_webserver", label: "Install web server" },
+  { id: "deploying_content", label: "Deploy starter page" },
+  { id: "configuring_dns", label: "Configure DNS" },
+  { id: "configuring_proxy", label: "Configure proxy & HTTPS" },
+  { id: "live", label: "Live" },
+];
+
+export function formatPrice(a: Availability): string {
+  if (a.price === null) return "";
+  if (a.price === 0) return "free";
+  return `${a.price.toFixed(2)} ${a.currency ?? "USD"}/yr`;
+}

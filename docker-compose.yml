@@ -30,9 +30,33 @@ services:
       VPS_NETWORK: meinvps-vps-net
       MAX_SERVERS_PER_USER: ${MAX_SERVERS_PER_USER:-5}
       RUST_LOG: ${RUST_LOG:-info}
+      # Websites: reverse proxy + domain registrar
+      PROXY_CONFIG_PATH: /data/proxy/caddy.json
+      PROXY_HTTP_PORT: ${PROXY_HTTP_PORT:-80}
+      PROXY_HTTPS_PORT: ${PROXY_HTTPS_PORT:-443}
+      PUBLIC_IP: ${PUBLIC_IP:-}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+      REGISTRAR: ${REGISTRAR:-local}
+      REGISTRAR_ALLOW_PURCHASES: ${REGISTRAR_ALLOW_PURCHASES:-false}
+      NAMECHEAP_SANDBOX: ${NAMECHEAP_SANDBOX:-true}
+      NAMECHEAP_API_USER: ${NAMECHEAP_API_USER:-}
+      NAMECHEAP_API_KEY: ${NAMECHEAP_API_KEY:-}
+      NAMECHEAP_USERNAME: ${NAMECHEAP_USERNAME:-}
+      NAMECHEAP_CLIENT_IP: ${NAMECHEAP_CLIENT_IP:-}
+      REGISTRANT_FIRST_NAME: ${REGISTRANT_FIRST_NAME:-}
+      REGISTRANT_LAST_NAME: ${REGISTRANT_LAST_NAME:-}
+      REGISTRANT_ADDRESS1: ${REGISTRANT_ADDRESS1:-}
+      REGISTRANT_CITY: ${REGISTRANT_CITY:-}
+      REGISTRANT_STATE: ${REGISTRANT_STATE:-}
+      REGISTRANT_POSTAL_CODE: ${REGISTRANT_POSTAL_CODE:-}
+      REGISTRANT_COUNTRY: ${REGISTRANT_COUNTRY:-}
+      REGISTRANT_PHONE: ${REGISTRANT_PHONE:-}
+      REGISTRANT_EMAIL: ${REGISTRANT_EMAIL:-}
     volumes:
       # The backend provisions VPS instances as containers on the host engine.
       - /var/run/docker.sock:/var/run/docker.sock
+      # Generated reverse-proxy config, shared with caddy.
+      - proxy_config:/data/proxy
     ports:
       - "127.0.0.1:8080:8080"
     networks:
@@ -51,6 +75,28 @@ services:
     networks:
       - meinvps-net
 
+  # Public entry point for hosted websites: routes each domain to its VPS and
+  # obtains HTTPS certificates automatically. Reloads when the backend
+  # rewrites caddy.json; its admin API stays on localhost in this container.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    command:
+      - sh
+      - -c
+      - '[ -s /etc/caddy/dynamic/caddy.json ] || echo "{}" > /etc/caddy/dynamic/caddy.json; exec caddy run --config /etc/caddy/dynamic/caddy.json --watch'
+    ports:
+      - "${PROXY_HTTP_PORT:-80}:80"
+      - "${PROXY_HTTPS_PORT:-443}:443"
+    volumes:
+      - proxy_config:/etc/caddy/dynamic
+      - caddy_data:/data
+      - caddy_state:/config
+    networks:
+      # Only the VPS network: it reaches VPS containers by name, and stays
+      # away from the database and API on meinvps-net.
+      - meinvps-vps-net
+
 networks:
   # Platform network: frontend <-> backend <-> postgres.
   meinvps-net:
@@ -64,3 +110,6 @@ networks:
 
 volumes:
   pgdata:
+  proxy_config:
+  caddy_data:
+  caddy_state:

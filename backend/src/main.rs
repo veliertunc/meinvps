@@ -1,13 +1,17 @@
 mod auth;
 mod docker;
+mod domains;
 mod error;
 mod handlers;
 mod models;
+mod proxy;
+mod registrar;
+mod websites;
 
-use std::{net::SocketAddr, sync::Arc, time::Duration};
+use std::{net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
 
 use axum::{
-    routing::{get, post},
+    routing::{delete, get, post},
     Router,
 };
 use bollard::Docker;
@@ -22,6 +26,10 @@ pub struct AppState {
     pub jwt_secret: Arc<String>,
     pub vps_network: Arc<String>,
     pub max_servers_per_user: i64,
+    pub registrar: Arc<registrar::Registrar>,
+    pub proxy: Arc<proxy::Proxy>,
+    /// Public IPv4 of the host; DNS A records point here.
+    pub public_ip: Option<Arc<str>>,
 }
 
 fn env_or(key: &str, default: &str) -> String {
@@ -58,6 +66,15 @@ async fn main() {
     }
     let vps_network = env_or("VPS_NETWORK", "meinvps-vps-net");
     let max_servers_per_user: i64 = env_or("MAX_SERVERS_PER_USER", "5").parse().unwrap_or(5);
+    let registrar = registrar::Registrar::from_env().unwrap_or_else(|e| panic!("{e}"));
+    let public_ip = std::env::var("PUBLIC_IP").ok().filter(|v| !v.trim().is_empty());
+    let acme_email = std::env::var("ACME_EMAIL").ok().filter(|v| !v.trim().is_empty());
+    let proxy = proxy::Proxy::new(
+        PathBuf::from(env_or("PROXY_CONFIG_PATH", "/data/proxy/caddy.json")),
+        env_or("PROXY_HTTP_PORT", "80").parse().expect("invalid PROXY_HTTP_PORT"),
+        env_or("PROXY_HTTPS_PORT", "443").parse().expect("invalid PROXY_HTTPS_PORT"),
+        acme_email,
+    );
     let bind: SocketAddr = env_or("BIND_ADDR", "0.0.0.0:8080").parse().expect("invalid BIND_ADDR");
 
     let db = connect_db(&database_url).await;
@@ -77,7 +94,14 @@ async fn main() {
         jwt_secret: Arc::new(jwt_secret),
         vps_network: Arc::new(vps_network),
         max_servers_per_user,
+        registrar: Arc::new(registrar),
+        proxy: Arc::new(proxy),
+        public_ip: public_ip.map(Arc::from),
     };
+    tracing::info!("domain registrar: {}", state.registrar.provider());
+
+    websites::recover_interrupted(&state).await.expect("recover website jobs");
+    state.proxy.apply(&state.db).await.expect("cannot write reverse proxy config");
 
     let api = Router::new()
         .route("/health", get(handlers::health))
@@ -92,7 +116,16 @@ async fn main() {
         .route("/servers/{id}/stop", post(handlers::stop_server))
         .route("/servers/{id}/restart", post(handlers::restart_server))
         .route("/servers/{id}/stats", get(handlers::server_stats))
-        .route("/servers/{id}/exec", post(handlers::server_exec));
+        .route("/servers/{id}/exec", post(handlers::server_exec))
+        .route("/registrar", get(domains::registrar_info))
+        .route("/domains", get(domains::list_domains).post(domains::register_domain))
+        .route("/domains/check", get(domains::check_domain))
+        .route("/domains/external", post(domains::add_external_domain))
+        .route("/domains/{id}", delete(domains::delete_domain))
+        .route("/websites", get(websites::list_websites).post(websites::create_website))
+        .route("/websites/{id}", get(websites::get_website).delete(websites::delete_website))
+        .route("/websites/{id}/retry", post(websites::retry_website))
+        .route("/websites/{id}/files", get(websites::read_file).put(websites::write_file));
 
     let app = Router::new()
         .nest("/api", api)

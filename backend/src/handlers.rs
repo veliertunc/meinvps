@@ -288,6 +288,10 @@ async fn power(st: AppState, user: AuthUser, id: Uuid, action: Power) -> AppResu
         Power::Stop => docker::stop(&st.docker, &cid).await?,
         Power::Restart => docker::restart(&st.docker, &cid).await?,
     }
+    if matches!(action, Power::Start | Power::Restart) {
+        // The VPS has no init system: bring its web server back up.
+        tokio::spawn(crate::websites::on_server_started(st.clone(), server.id, cid.clone()));
+    }
     refresh(&st, &mut server).await?;
     Ok(Json(server))
 }
@@ -326,6 +330,8 @@ pub async fn delete_server(
         docker::remove(&st.docker, cid).await?;
     }
     sqlx::query("DELETE FROM servers WHERE id = $1").bind(id).execute(&st.db).await?;
+    // Its websites were removed by the cascade; drop their proxy routes.
+    st.proxy.apply(&st.db).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -357,6 +363,6 @@ pub async fn server_exec(
         (Some(cid), "running") => cid.clone(),
         _ => return Err(AppError::Conflict("server must be running".into())),
     };
-    let (output, exit_code) = docker::exec(&st.docker, &cid, &req.command).await?;
+    let (output, exit_code) = docker::exec(&st.docker, &cid, &req.command, std::time::Duration::from_secs(30)).await?;
     Ok(Json(ExecResponse { output, exit_code }))
 }
